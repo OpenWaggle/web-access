@@ -1,4 +1,4 @@
-import { existsSync, process, readFileSync } from "./host.ts";
+import { existsSync, isHosted, process, readFileSync } from "./host.ts";
 import { activityMonitor } from "./activity.ts";
 import { hasCredentialSource, redactCredential, resolveCredential } from "./credential-source.ts";
 import type { ExtractedContent, ExtractOptions } from "./extract.ts";
@@ -47,7 +47,7 @@ interface TabstackExtractResponse {
 let cachedConfig: WebSearchConfig | null = null;
 
 function loadConfig(): WebSearchConfig {
-	if (cachedConfig) return cachedConfig;
+	if (cachedConfig && !isHosted()) return cachedConfig;
 	if (!existsSync(CONFIG_PATH)) {
 		cachedConfig = {};
 		return cachedConfig;

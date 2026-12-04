@@ -1,4 +1,4 @@
-import { existsSync, process, readFileSync } from "./host.ts";
+import { existsSync, isHosted, process, readFileSync } from "./host.ts";
 import { createSign } from "node:crypto";
 import { homedir } from "node:os";
 import { join } from "node:path";
@@ -24,7 +24,7 @@ interface GeminiAdcConfig {
 let cachedConfig: GeminiAdcConfig | null = null;
 
 function loadConfig(): GeminiAdcConfig {
-	if (cachedConfig) return cachedConfig;
+	if (cachedConfig && !isHosted()) return cachedConfig;
 	if (!existsSync(CONFIG_PATH)) {
 		cachedConfig = {};
 		return cachedConfig;

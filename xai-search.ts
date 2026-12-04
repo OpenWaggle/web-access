@@ -1,4 +1,4 @@
-import { existsSync, process, readFileSync } from "./host.ts";
+import { existsSync, isHosted, process, readFileSync } from "./host.ts";
 import type { ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { activityMonitor } from "./activity.ts";
 import { normalizeDomain } from "./domain-filter-normalization.ts";
@@ -58,7 +58,7 @@ interface XaiAuth {
 let cachedConfig: WebSearchConfig | null = null;
 
 function loadConfig(): WebSearchConfig {
-	if (cachedConfig) return cachedConfig;
+	if (cachedConfig && !isHosted()) return cachedConfig;
 	if (!existsSync(CONFIG_PATH)) {
 		cachedConfig = {};
 		return cachedConfig;

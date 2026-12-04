@@ -1,5 +1,5 @@
 import { execFile } from "node:child_process";
-import { existsSync, readFileSync } from "./host.ts";
+import { existsSync, isHosted, readFileSync } from "./host.ts";
 import type { ExtractedContent, ExtractOptions } from "./extract.ts";
 import { checkGhAvailable, showGhHint } from "./github-api.ts";
 import { fetchRemoteUrl, loadFetchContentDomainPolicy, loadSsrfConfig } from "./ssrf-protection.ts";
@@ -77,7 +77,7 @@ interface RenderData {
 let cachedConfig: GitHubPrIssueConfig | null = null;
 
 function loadConfig(): GitHubPrIssueConfig {
-	if (cachedConfig) return cachedConfig;
+	if (cachedConfig && !isHosted()) return cachedConfig;
 	const defaults = { enabled: true };
 	if (!existsSync(CONFIG_PATH)) {
 		cachedConfig = defaults;

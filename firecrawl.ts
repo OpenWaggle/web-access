@@ -1,4 +1,4 @@
-import { existsSync, process, readFileSync } from "./host.ts";
+import { existsSync, isHosted, process, readFileSync } from "./host.ts";
 import { activityMonitor } from "./activity.ts";
 import { normalizeDomain } from "./domain-filter-normalization.ts";
 import { redactCredential, resolveCredential } from "./credential-source.ts";
@@ -73,7 +73,7 @@ interface DomainFilters {
 let cachedConfig: FirecrawlConfig | null = null;
 
 function loadConfig(): FirecrawlConfig {
-	if (cachedConfig) return cachedConfig;
+	if (cachedConfig && !isHosted()) return cachedConfig;
 	if (!existsSync(CONFIG_PATH)) {
 		cachedConfig = {};
 		return cachedConfig;

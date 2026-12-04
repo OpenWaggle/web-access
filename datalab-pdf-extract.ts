@@ -1,4 +1,4 @@
-import { existsSync, process, readFileSync } from "./host.ts";
+import { existsSync, isHosted, process, readFileSync } from "./host.ts";
 import {
 	hasCredentialSource,
 	resolveCredential,
@@ -38,7 +38,7 @@ interface DatalabConfig {
 let cachedConfig: DatalabConfig | null = null;
 
 function loadConfig(): DatalabConfig {
-	if (cachedConfig) return cachedConfig;
+	if (cachedConfig && !isHosted()) return cachedConfig;
 	if (!existsSync(CONFIG_PATH)) {
 		cachedConfig = {};
 		return cachedConfig;

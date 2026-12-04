@@ -1,5 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { existsSync, readFileSync, readdirSync, statSync } from "./host.ts";
+import { existsSync, isHosted, readFileSync, readdirSync, statSync } from "./host.ts";
 import { readFile } from "node:fs/promises";
 import { resolve, extname, basename, join, dirname } from "node:path";
 import { activityMonitor } from "./activity.ts";
@@ -76,7 +76,7 @@ const VIDEO_CONFIG_DEFAULTS: VideoConfig = {
 let cachedVideoConfig: VideoConfig | null = null;
 
 function loadVideoConfig(): VideoConfig {
-	if (cachedVideoConfig) return cachedVideoConfig;
+	if (cachedVideoConfig && !isHosted()) return cachedVideoConfig;
 	if (!existsSync(CONFIG_PATH)) {
 		cachedVideoConfig = { ...VIDEO_CONFIG_DEFAULTS };
 		return cachedVideoConfig;

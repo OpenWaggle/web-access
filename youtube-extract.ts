@@ -1,5 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { existsSync, readFileSync } from "./host.ts";
+import { existsSync, isHosted, readFileSync } from "./host.ts";
 import { activityMonitor } from "./activity.ts";
 import { canAttachImages } from "./feature-config.ts";
 import { browserCookieAccessHint, browserCookieAccessHintLine, isGeminiWebAvailable, queryWithCookies, requestBrowserCookieAccess } from "./gemini-web.ts";
@@ -55,7 +55,7 @@ const defaults: YouTubeConfig = { enabled: true, preferredModel: "gemini-3.6-fla
 let cachedConfig: YouTubeConfig | null = null;
 
 function loadYouTubeConfig(): YouTubeConfig {
-	if (cachedConfig) return cachedConfig;
+	if (cachedConfig && !isHosted()) return cachedConfig;
 	if (!existsSync(CONFIG_PATH)) {
 		cachedConfig = { ...defaults };
 		return cachedConfig;

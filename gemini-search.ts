@@ -1,4 +1,4 @@
-import { existsSync, readFileSync } from "./host.ts";
+import { existsSync, isHosted, readFileSync } from "./host.ts";
 import type { ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { awaitWithAbort } from "./abortable.ts";
 import { activityMonitor } from "./activity.ts";
@@ -148,7 +148,7 @@ type SearchConfig = {
 let cachedSearchConfig: SearchConfig | null = null;
 
 function getSearchConfig(): SearchConfig {
-	if (cachedSearchConfig) return cachedSearchConfig;
+	if (cachedSearchConfig && !isHosted()) return cachedSearchConfig;
 	if (!existsSync(CONFIG_PATH)) {
 		cachedSearchConfig = { searchProvider: "auto", searchProviderConfigured: false, customProviders: new Map() };
 		return cachedSearchConfig;

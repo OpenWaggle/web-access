@@ -16,7 +16,7 @@ export interface WebAccessHost {
 	/** The name sent to services that ask which integration calls them, such as Exa. */
 	readonly integrationName: string;
 	/**
-	 * The settings web-search.json would hold, read again on every config read. A key is its value;
+	 * The settings web-search.json would hold, read again on every config read, so it should be quick. A key is its value;
 	 * escape one that starts with `$` or `!` with a leading `$` (credential-source.ts).
 	 */
 	readonly config: () => Readonly<Record<string, unknown>>;
@@ -33,6 +33,11 @@ export function installWebAccessHost(next: WebAccessHost): void {
 	host = next;
 }
 
+/**
+ * Whether a host supplies the settings. Modules keep their settings for the life of the process
+ * only when it does not: a host's settings can change while it runs, and they are read again on
+ * every use, so a change applies to the next call.
+ */
 export function isHosted(): boolean {
 	return host !== undefined;
 }

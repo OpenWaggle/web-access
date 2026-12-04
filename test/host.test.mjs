@@ -121,6 +121,44 @@ test("a hosted extension reads no browser cookies, whatever the environment says
 	assert.deepEqual(JSON.parse(child.stdout.trim()), { before: true, hosted: false });
 });
 
+test("a hosted extension reads the host's settings again on every use, so a change applies to the next search", () => {
+	const home = mkdtempSync(join(tmpdir(), "pi-web-access-host-change-"));
+	const env = { ...process.env, PI_CODING_AGENT_DIR: home, XDG_CONFIG_HOME: "" };
+	const child = spawnSync(process.execPath, ["--input-type=module"], {
+		input: `
+			const { installWebAccessHost } = await import(${JSON.stringify(new URL("../host.ts", import.meta.url).href)});
+			const { hasExaApiKey } = await import(${JSON.stringify(new URL("../exa.ts", import.meta.url).href)});
+			const { getAllowedSearchProviders } = await import(${JSON.stringify(new URL("../gemini-search.ts", import.meta.url).href)});
+			const { getRetrievalOnlyPolicy } = await import(${JSON.stringify(new URL("../retrieval-only.ts", import.meta.url).href)});
+			let settings = { webSearch: { allowedProviders: ["exa"] } };
+			installWebAccessHost({ integrationName: "openwaggle", config: () => settings });
+			const before = { key: hasExaApiKey(), allowed: getAllowedSearchProviders(), policy: getRetrievalOnlyPolicy().enabled };
+			settings = { exaApiKey: "saved-later", webSearch: { allowedProviders: ["brave", "exa"] }, retrievalOnly: true };
+			const after = { key: hasExaApiKey(), allowed: getAllowedSearchProviders(), policy: getRetrievalOnlyPolicy().enabled };
+			console.log(JSON.stringify({ before, after }));
+		`,
+		encoding: "utf8",
+		env,
+	});
+	assert.equal(child.status, 0, child.stderr);
+	assert.deepEqual(JSON.parse(child.stdout.trim()), {
+		before: { key: false, allowed: ["exa"], policy: false },
+		after: { key: true, allowed: ["brave", "exa"], policy: true },
+	});
+});
+
+// A module that keeps its settings for the life of the process says why it may (host.ts, configCached).
+test("every module that keeps its settings reads them again while hosted", () => {
+	const offenders = [];
+	for (const file of readdirSync(root).filter((name) => name.endsWith(".ts") && !name.endsWith(".d.ts") && name !== "host.ts")) {
+		const source = readFileSync(new URL(file, root), "utf8");
+		for (const match of source.matchAll(/^\s*if \((cached\w*)\) return \1;/gm)) {
+			if (match[1] !== "cachedWebSearchConfigDir" && file !== "chrome-cookies.ts") offenders.push(`${file}: ${match[0].trim()}`);
+		}
+	}
+	assert.deepEqual(offenders, []);
+});
+
 // Files that read the environment only for the operating system's paths, child processes or proxy routing.
 const READS_SYSTEM_ENVIRONMENT = new Set(["chrome-cookies.ts", "credential-source.ts", "github-extract.ts", "github-issue-pr.ts", "ssrf-protection.ts", "storage.ts"]);
 

@@ -1,4 +1,4 @@
-import { existsSync, integrationName, process, readFileSync } from "./host.ts";
+import { existsSync, integrationName, isHosted, process, readFileSync } from "./host.ts";
 import { activityMonitor } from "./activity.ts";
 import type { ExtractedContent, ExtractOptions } from "./extract.ts";
 import type { SearchOptions, SearchResponse } from "./perplexity.ts";
@@ -58,7 +58,7 @@ const MAX_LISTED_AUTHORS = 3;
 let cachedConfig: WebSearchConfig | null = null;
 
 function loadConfig(): WebSearchConfig {
-	if (cachedConfig) return cachedConfig;
+	if (cachedConfig && !isHosted()) return cachedConfig;
 	if (!existsSync(CONFIG_PATH)) {
 		cachedConfig = {};
 		return cachedConfig;

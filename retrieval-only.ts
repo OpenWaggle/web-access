@@ -1,4 +1,4 @@
-import { existsSync, process, readFileSync } from "./host.ts";
+import { existsSync, isHosted, process, readFileSync } from "./host.ts";
 import type { BuiltinSearchProvider } from "./gemini-search.ts";
 import type { FetchProvider } from "./extract.ts";
 import type { PDFProvider } from "./pdf-extract.ts";
@@ -104,10 +104,11 @@ let cachedPolicy: RetrievalOnlyPolicy | undefined;
 /**
  * One policy per process: the first successful read fixes it, as tool definitions are fixed at load.
  * Pi init and the MCP core pass the config they already parsed; other first readers parse the file and
- * throw on an unparseable one without caching. A config edited after load takes effect on restart.
+ * throw on an unparseable one without caching. A config edited after load takes effect on restart,
+ * except under a host (host.ts), whose settings are read again on every call.
  */
 export function getRetrievalOnlyPolicy(config?: { retrievalOnly?: unknown }): RetrievalOnlyPolicy {
-	if (cachedPolicy) return cachedPolicy;
+	if (cachedPolicy && !isHosted()) return cachedPolicy;
 	if (config) return cachedPolicy = resolveRetrievalOnlyPolicy(config);
 	const path = getWebSearchConfigPath();
 	let parsed: unknown = {};
