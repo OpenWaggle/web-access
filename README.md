@@ -150,6 +150,8 @@ To route automatic searches through the active Pi model, configure an ordered ro
 
 With `useCurrentModel: true`, the automatic `openai` step uses Hosted `web_search` (or standalone search when `openaiUseAlphaSearch` is enabled) when the active model is a GPT model backed by an official OpenAI Responses endpoint: `openai`/`openai-responses` on HTTPS `api.openai.com`, or `openai-codex`/`openai-codex-responses` on the official ChatGPT Codex endpoint. Azure v1 Responses models are also eligible as described above, using their model ID as the deployment name. Third-party gateways and other models continue to the next route entry. A tool-level `provider` or top-level `provider` remains an explicit override; `provider: "openai"` keeps the existing independent OpenAI/Codex search-model behavior.
 
+Add `"currentModelSubscriptionOnly": true` to limit that `openai` step to an active model that draws on a ChatGPT subscription: `openai-codex`, or `openai` signed in through Pi's "Sign in with ChatGPT" OAuth. A GPT model on an OpenAI API key or on Azure then continues to the next route entry, so automatic searches are not billed per call to an OpenAI or Azure account. The option needs `useCurrentModel: true` and is rejected without it. It changes only the routed `openai` step: `provider: "openai"` still searches with any OpenAI login or key.
+
 For sandboxed or corporate networks where only the proxy can resolve hostnames, set `ssrf.trustEnvProxy` to `true` to skip local DNS preflight for proxied hostnames:
 
 ```json
@@ -605,6 +607,7 @@ Config defaults to `~/.pi/agent/web-search.json` when neither `PI_CODING_AGENT_D
   "searchRouting": {
     "providers": ["openai", "brave", "exa"],
     "useCurrentModel": false,
+    "currentModelSubscriptionOnly": false,
     "fallbackOn": ["transient", "quota", "network", "invalid-response"]
   },
   "fetchRouting": {

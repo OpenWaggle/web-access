@@ -82,6 +82,8 @@ export type SearchProviderErrorKind =
 export interface SearchRoutingConfig {
 	providers: ResolvedSearchProvider[];
 	useCurrentModel?: boolean;
+	/** With `useCurrentModel`, the `openai` step uses the current model only when it draws on a ChatGPT subscription. */
+	currentModelSubscriptionOnly?: boolean;
 	fallbackOn: Array<typeof VALID_ROUTING_KINDS[number]>;
 	/** Total budget for one routed search across every candidate, in milliseconds. */
 	timeoutMs?: number;
@@ -244,6 +246,13 @@ function normalizeSearchRouting(value: unknown, customProviders: ReadonlyMap<str
 	if (useCurrentModel !== undefined && typeof useCurrentModel !== "boolean") {
 		throw new Error(`searchRouting.useCurrentModel in ${CONFIG_PATH} must be a boolean`);
 	}
+	const currentModelSubscriptionOnly = raw.currentModelSubscriptionOnly;
+	if (currentModelSubscriptionOnly !== undefined && typeof currentModelSubscriptionOnly !== "boolean") {
+		throw new Error(`searchRouting.currentModelSubscriptionOnly in ${CONFIG_PATH} must be a boolean`);
+	}
+	if (currentModelSubscriptionOnly === true && useCurrentModel !== true) {
+		throw new Error(`searchRouting.currentModelSubscriptionOnly in ${CONFIG_PATH} needs searchRouting.useCurrentModel: true`);
+	}
 	if (!Array.isArray(raw.fallbackOn) || raw.fallbackOn.length === 0) {
 		throw new Error(`searchRouting.fallbackOn in ${CONFIG_PATH} must be a non-empty array`);
 	}
@@ -270,10 +279,23 @@ function normalizeSearchRouting(value: unknown, customProviders: ReadonlyMap<str
 	return {
 		providers,
 		...(useCurrentModel !== undefined ? { useCurrentModel: useCurrentModel as boolean } : {}),
+		...(currentModelSubscriptionOnly !== undefined ? { currentModelSubscriptionOnly: currentModelSubscriptionOnly as boolean } : {}),
 		fallbackOn,
 		...(timeoutMs !== undefined ? { timeoutMs } : {}),
 		...(offTopicModel !== undefined ? { offTopicModel: offTopicModel as OffTopicJudgeModel } : {}),
 	};
+}
+
+/**
+ * Whether a route's `openai` step may search through the current model (`useCurrentModel`):
+ * `currentModelSubscriptionOnly` narrows it to a model that draws on a ChatGPT subscription.
+ */
+export function isCurrentModelRouteEligible(
+	routing: Pick<SearchRoutingConfig, "currentModelSubscriptionOnly">,
+	ctx: Parameters<typeof isOpenAISubscriptionModelSelected>[0],
+): boolean {
+	return isCurrentModelHostedSearchEligible(ctx)
+		&& (routing.currentModelSubscriptionOnly !== true || isOpenAISubscriptionModelSelected(ctx));
 }
 
 export function getConfiguredSearchRouting(): SearchRoutingConfig | undefined {
@@ -652,12 +674,13 @@ async function searchWithResolvedProvider(
 	return { ...(await searchWithExa(query, options)), provider };
 }
 
-async function isResolvedProviderAvailable(provider: ResolvedSearchProvider, options: FullSearchOptions, useCurrentModel = false): Promise<boolean> {
+/** `currentModelRoute` is the route whose `openai` step searches through the current model. */
+async function isResolvedProviderAvailable(provider: ResolvedSearchProvider, options: FullSearchOptions, currentModelRoute?: SearchRoutingConfig): Promise<boolean> {
 	const custom = getSearchConfig().customProviders.get(provider);
 	if (custom) return isCustomSearchProviderAvailable(provider, custom);
 	if (provider === "openai") {
-		return useCurrentModel
-			? isCurrentModelHostedSearchEligible(options.extensionContext)
+		return currentModelRoute
+			? isCurrentModelRouteEligible(currentModelRoute, options.extensionContext)
 			: isOpenAISearchAvailable(options.extensionContext);
 	}
 	if (provider === "brave") return isBraveAvailable();
@@ -873,7 +896,7 @@ async function searchWithConfiguredRouting(
 			break;
 		}
 		const useCurrentModel = provider === "openai" && routing.useCurrentModel === true;
-		const available = await untilDeadline(isResolvedProviderAvailable(provider, options, useCurrentModel)).catch((err) => {
+		const available = await untilDeadline(isResolvedProviderAvailable(provider, options, useCurrentModel ? routing : undefined)).catch((err) => {
 			if (timedOut()) return undefined;
 			throw err;
 		});

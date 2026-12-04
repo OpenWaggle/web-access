@@ -515,6 +515,69 @@ test("Codex current models use the official Codex Responses search endpoint", as
 	assert.equal(output.captured.headers["x-current-model"], "yes");
 });
 
+const CURRENT_MODELS = {
+	apiKey: { model: { provider: "openai", api: "openai-responses", id: "gpt-5.6", baseUrl: "https://api.openai.com/v1" }, oauth: false },
+	azure: { model: { provider: "azure", api: "azure-openai-responses", id: "my-deploy", baseUrl: "https://res.openai.azure.com/openai/v1" }, oauth: false },
+	codex: { model: { provider: "openai-codex", api: "openai-codex-responses", id: "gpt-5.6-sol", baseUrl: "https://chatgpt.com/backend-api" }, oauth: true },
+	openaiOAuth: { model: { provider: "openai", api: "openai-responses", id: "gpt-5.6", baseUrl: "https://api.openai.com/v1" }, oauth: true },
+};
+
+/** Searches once with each named current model under `searchRouting`, and reports who answered and what was called. */
+async function searchWithCurrentModels(searchRouting, names) {
+	const home = await createConfig({ searchRouting });
+	const contexts = Object.fromEntries(names.map((name) => [name, CURRENT_MODELS[name]]));
+	const child = runChild(`
+		let calls = [];
+		globalThis.fetch = async (url) => {
+			const target = String(url);
+			calls.push(target);
+			if (target === "https://api.tavily.com/search") return new Response(JSON.stringify({ answer: "Tavily answer", results: [] }), { status: 200 });
+			return new Response(JSON.stringify({ output: [
+				{ type: "web_search_call", action: { sources: [] } },
+				{ type: "message", content: [{ type: "output_text", text: "Hosted answer" }] },
+			] }), { status: 200, headers: { "content-type": "application/json" } });
+		};
+		const { search } = await import(${JSON.stringify(searchModuleUrl)});
+		const routes = {};
+		for (const [name, { model, oauth }] of Object.entries(${JSON.stringify(contexts)})) {
+			calls = [];
+			const modelRegistry = { getApiKeyAndHeaders: async () => ({ ok: true, apiKey: name + "-key" }), isUsingOAuth: () => oauth };
+			const result = await search(name, { provider: "auto", extensionContext: { model, modelRegistry } });
+			routes[name] = { provider: result.provider, calls };
+		}
+		console.log(JSON.stringify(routes));
+	`, {
+		PI_CODING_AGENT_DIR: home,
+		TAVILY_API_KEY: "tavily-test-key",
+	});
+	assert.equal(child.status, 0, child.stderr);
+	return JSON.parse(child.stdout.trim());
+}
+
+const SUBSCRIPTION_ONLY_ROUTE = { providers: ["openai", "tavily"], useCurrentModel: true, currentModelSubscriptionOnly: true, fallbackOn: ["unsupported", "network"] };
+const TAVILY = { provider: "tavily", calls: ["https://api.tavily.com/search"] };
+
+test("currentModelSubscriptionOnly skips a GPT model on an API key or on Azure, and the next provider answers", async () => {
+	assert.deepEqual(await searchWithCurrentModels(SUBSCRIPTION_ONLY_ROUTE, ["apiKey", "azure"]), { apiKey: TAVILY, azure: TAVILY });
+});
+
+test("currentModelSubscriptionOnly searches through a ChatGPT subscription: openai-codex, or openai signed in with OAuth", async () => {
+	assert.deepEqual(await searchWithCurrentModels(SUBSCRIPTION_ONLY_ROUTE, ["codex", "openaiOAuth"]), {
+		codex: { provider: "openai", calls: ["https://chatgpt.com/backend-api/codex/responses"] },
+		openaiOAuth: { provider: "openai", calls: ["https://api.openai.com/v1/responses"] },
+	});
+});
+
+test("without currentModelSubscriptionOnly, a GPT model on an API key or on Azure still searches through the current model", async () => {
+	const { currentModelSubscriptionOnly: _, ...route } = SUBSCRIPTION_ONLY_ROUTE;
+	for (const routing of [route, { ...route, currentModelSubscriptionOnly: false }]) {
+		assert.deepEqual(await searchWithCurrentModels(routing, ["apiKey", "azure"]), {
+			apiKey: { provider: "openai", calls: ["https://api.openai.com/v1/responses"] },
+			azure: { provider: "openai", calls: ["https://res.openai.azure.com/openai/v1/responses"] },
+		});
+	}
+});
+
 test("explicit OpenAI provider bypasses current-model restrictions", async () => {
 	const home = await createConfig({
 		searchRouting: { providers: ["openai", "tavily"], useCurrentModel: true, fallbackOn: ["unsupported", "network"] },
@@ -703,6 +766,22 @@ test("useCurrentModel is strictly validated", async () => {
 	assert.match(output.error, /searchRouting\.useCurrentModel .*boolean/);
 });
 
+test("currentModelSubscriptionOnly is strictly validated and needs useCurrentModel", async () => {
+	const errorFor = async (searchRouting) => {
+		const home = await createConfig({ searchRouting: { providers: ["openai", "tavily"], fallbackOn: ["network"], ...searchRouting } });
+		const child = runChild(`
+			const { search } = await import(${JSON.stringify(searchModuleUrl)});
+			await search("invalid subscription config", { provider: "auto" }).then(() => console.log("{}"), (error) => console.log(JSON.stringify({ error: String(error) })));
+		`, { PI_CODING_AGENT_DIR: home });
+		assert.equal(child.status, 0, child.stderr);
+		return JSON.parse(child.stdout.trim()).error;
+	};
+
+	assert.match(await errorFor({ useCurrentModel: true, currentModelSubscriptionOnly: "yes" }), /searchRouting\.currentModelSubscriptionOnly .*must be a boolean/);
+	assert.match(await errorFor({ currentModelSubscriptionOnly: true }), /searchRouting\.currentModelSubscriptionOnly .*needs searchRouting\.useCurrentModel/);
+	assert.match(await errorFor({ useCurrentModel: false, currentModelSubscriptionOnly: true }), /needs searchRouting\.useCurrentModel/);
+});
+
 test("Curator auto default follows the same current-model Hosted Search eligibility", async () => {
 	const home = await createConfig({
 		searchRouting: { providers: ["openai", "tavily"], useCurrentModel: true, fallbackOn: ["unsupported", "network"] },
@@ -723,6 +802,22 @@ test("Curator auto default follows the same current-model Hosted Search eligibil
 
 	assert.equal(child.status, 0, child.stderr);
 	assert.deepEqual(JSON.parse(child.stdout.trim()), { official: "openai", proxy: "tavily" });
+});
+
+test("Curator auto default follows currentModelSubscriptionOnly", async () => {
+	const home = await createConfig({ searchRouting: SUBSCRIPTION_ONLY_ROUTE });
+	const child = runChild(`
+		const { resolveCuratorDefaultProvider } = await import(${JSON.stringify(indexModuleUrl)});
+		const available = { all: true, openai: true, tavily: true };
+		const defaults = {};
+		for (const [name, { model, oauth }] of Object.entries(${JSON.stringify(CURRENT_MODELS)})) {
+			defaults[name] = resolveCuratorDefaultProvider("auto", available, { model, modelRegistry: { isUsingOAuth: () => oauth } });
+		}
+		console.log(JSON.stringify(defaults));
+	`, { PI_CODING_AGENT_DIR: home });
+
+	assert.equal(child.status, 0, child.stderr);
+	assert.deepEqual(JSON.parse(child.stdout.trim()), { apiKey: "tavily", azure: "tavily", codex: "openai", openaiOAuth: "openai" });
 });
 
 test("a default provider array falls back to searchRouting only when every array provider fails", async () => {
