@@ -416,7 +416,7 @@ fetch_content({ url: "...", frames: 8, mode: "answer", prompt: "What is shown on
 
 With `mode: "answer"`, the answer model receives the extracted PDF Markdown. In readable mode the result is the Markdown itself, preceded by the path of the saved file, and long PDFs are cut at `maxInlineContentChars` like any page. In readable, answer and extract modes the Markdown is stored, so `get_search_content` can page through it.
 
-PDF URLs are converted to Markdown and also saved under the temporary `pi-web-pdf` directory by default, so an agent that can read local files can `read` specific sections. Four engines are available, selected with `pdf.provider` (`"auto"` is the default):
+PDF URLs are converted to Markdown and also saved under the temporary `pi-web-pdf` directory by default, so an agent that can read local files can `read` specific sections. That directory and the files in it are readable only by your user account; if another user of the machine already holds that name in the temp folder, a private directory named `pi-web-pdf-<random>` is used instead. Four engines are available, selected with `pdf.provider` (`"auto"` is the default):
 
 | Provider | Engine | Trade-offs |
 | --- | --- | --- |

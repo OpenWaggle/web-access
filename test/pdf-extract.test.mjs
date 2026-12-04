@@ -173,7 +173,7 @@ function buildChildScript(
 	endpointMode = "none",
 ) {
 	return `
-        import { mkdtemp, readFile, writeFile } from "node:fs/promises";
+        import { mkdtemp, readFile, stat, writeFile } from "node:fs/promises";
         import { tmpdir } from "node:os";
         import { join } from "node:path";
         import { makePdf } from ${JSON.stringify(fixtureUrl)};
@@ -334,6 +334,9 @@ function buildChildScript(
       const saved = await readFile(result.outputPath, "utf8");
       if (result.content !== saved) {
         throw new Error("Returned PDF Markdown must match the saved file");
+      }
+      if (process.platform !== "win32" && ((await stat(result.outputPath)).mode & 0o077) !== 0) {
+        throw new Error("Extracted PDF text must be readable by its owner alone");
       }
       console.log(saved);
       ${printOptions ? "console.log(JSON.stringify(globalThis.__piWebAccessUnpdfOptions));" : ""}

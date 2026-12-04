@@ -12,6 +12,7 @@ import { writeFile, mkdir } from "node:fs/promises";
 import { join, basename } from "node:path";
 import { tmpdir } from "node:os";
 import { CredentialResolutionError } from "./credential-source.ts";
+import { privateDir } from "./private-dir.ts";
 import {
 	DATALAB_MODE_VALUES,
 	DEFAULT_DATALAB_TIMEOUT_MS,
@@ -68,6 +69,8 @@ export const MAX_PDF_MAX_SIZE_MB = 50;
 export const MAX_DATALAB_TIMEOUT_MS = 300_000;
 const DEFAULT_MAX_PAGES = 100;
 const DEFAULT_OUTPUT_DIR = join(tmpdir(), "pi-web-pdf");
+/** Extracted text is its reader's alone, wherever it is written. */
+const OUTPUT_FILE_MODE = 0o600;
 const CONFIG_PATH = getWebSearchConfigPath();
 const PAGE_MARKER_PATTERN = /^<!-- Page (\d+) -->$/gm;
 
@@ -365,16 +368,26 @@ async function writeMarkdownResult(options: {
 	const content = lines.join("\n");
 	const outputFilename =
 		options.filename || sanitizeFilename(options.title) + ".md";
-	const outputPath = join(options.outputDir, outputFilename);
+	const outputPath = join(await outputDirFor(options.outputDir), outputFilename);
 
-	await mkdir(options.outputDir, { recursive: true });
-	await writeFile(outputPath, content, "utf-8");
+	await writeFile(outputPath, content, { encoding: "utf-8", mode: OUTPUT_FILE_MODE });
 
 	return {
 		title: options.title,
 		content,
 		outputPath,
 	};
+}
+
+/**
+ * Where extracted text is written. The default is a fixed name in the system temp folder, which
+ * other users of the machine share, so it is made private first (private-dir.ts). A folder the
+ * caller names is the caller's to arrange and keeps the mode it has.
+ */
+async function outputDirFor(outputDir: string): Promise<string> {
+	if (outputDir === DEFAULT_OUTPUT_DIR) return privateDir(outputDir);
+	await mkdir(outputDir, { recursive: true });
+	return outputDir;
 }
 
 function countPageMarkers(markdown: string): number {
