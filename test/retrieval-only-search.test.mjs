@@ -137,6 +137,37 @@ test("the policy turns on from env or config, and config false cannot turn env o
 	assert.match(badMcpEnv.stderr, /PI_WEB_ACCESS_RETRIEVAL_ONLY must be 1, true, 0, or false/);
 });
 
+test("a config that allows OpenAI search keeps it, and every other model route stays blocked", () => {
+	const config = { retrievalOnly: { allowSearchProviders: ["openai"] } };
+	const script = `
+		${attempt}
+		const token = "header." + Buffer.from(JSON.stringify({ "https://api.openai.com/auth": { chatgpt_account_id: "a" } })).toString("base64url") + ".signature";
+		const model = { provider: "openai", api: "openai-responses", id: "gpt-5.6-terra", baseUrl: "https://api.openai.com/v1" };
+		const ctx = { model, modelRegistry: { getAll: () => [model], getApiKeyAndHeaders: async () => ({ ok: true, apiKey: token, headers: {} }), isUsingOAuth: () => true } };
+		const { search } = await import(${JSON.stringify(searchUrl)});
+		const auto = await search("q", { provider: "auto", extensionContext: ctx });
+		const gemini = await attempt(() => search("q", { provider: "gemini" }));
+		console.log(JSON.stringify({ auto: auto.provider, gemini }));
+	`;
+	const out = output(child(config, script, { GEMINI_API_KEY: "g" }));
+	assert.equal(out.auto, "openai");
+	assert.match(out.gemini.error, /Search provider "gemini" is blocked by the retrieval-only policy \(retrievalOnly in .*web-search\.json\)/);
+
+	// The environment's policy is the stricter one: a config cannot let a model provider through it.
+	const underEnvironment = output(child(config, script, ON));
+	assert.equal(underEnvironment.auto, "exa");
+
+	const init = (retrievalOnly) => child({ retrievalOnly }, `
+		const tools = [];
+		(await import(${JSON.stringify(indexUrl)})).default({ registerTool(t) { tools.push(t); }, registerCommand() {}, registerShortcut() {}, on() {} });
+		console.log(JSON.stringify(Object.keys(tools.find(t => t.name === "web_search").parameters.properties)));
+	`);
+	assert.ok(!output(init(config.retrievalOnly)).includes("workflow"));
+	const notAModel = init({ allowSearchProviders: ["exa"] });
+	assert.notEqual(notAModel.status, 0);
+	assert.match(notAModel.stderr, /retrievalOnly\.allowSearchProviders in .* lists "exa", which is not a search provider that uses a model/);
+});
+
 test("over MCP a blocked provider reports the policy, not a missing key", () => {
 	const out = output(child(undefined, `
 		${attempt}

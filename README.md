@@ -828,6 +828,8 @@ Turn this on when a session should search the web and read pages but never have 
 
 Set `PI_WEB_ACCESS_RETRIEVAL_ONLY=1` in the environment or `"retrievalOnly": true` in `web-search.json`. Either one turns it on, and neither can turn the other off, so a host that sets the variable for its sub-agents doesn't depend on their config. The variable accepts `1` or `true` (on) and `0`, `false` or an empty value (off). Any other value, or a `retrievalOnly` that isn't `true` or `false`, stops the extension from loading. The setting is read once when the extension loads, so a change takes effect after a restart.
 
+`"retrievalOnly": { "allowSearchProviders": ["openai"] }` turns the policy on but lets the listed search providers that use a model (`openai`, `gemini`, `xai`, `mistral`, `tabstack`) answer searches, so a session signed in with ChatGPT can still search through OpenAI while nothing else calls a model. The environment variable allows no exceptions: with it set, the list is ignored.
+
 With it on:
 
 | What | What happens |

@@ -12,6 +12,8 @@ export interface RetrievalOnlyPolicy {
 	enabled: boolean;
 	/** Says how the policy was turned on, for error messages. */
 	source?: string;
+	/** Search providers that use a model and that config lets through anyway: `retrievalOnly.allowSearchProviders`. */
+	allowedSearchProviders?: readonly string[];
 }
 
 type RouteKind = "model" | "retrieval";
@@ -42,9 +44,13 @@ export const PDF_PROVIDER_KINDS = {
 	gemini: "model", endpoint: "retrieval", datalab: "retrieval", unpdf: "retrieval",
 } as const satisfies Record<Exclude<PDFProvider, "auto">, RouteKind>;
 
-/** Custom providers are not in the table and count as retrieval: they are the operator's responsibility. */
+/**
+ * Whether the policy keeps `provider` out: it uses a model and `retrievalOnly.allowSearchProviders` does not
+ * name it. Custom providers are not in the table and count as retrieval: they are the operator's responsibility.
+ */
 export function isModelSearchProvider(provider: string): boolean {
-	return (SEARCH_PROVIDER_KINDS as Record<string, RouteKind>)[provider] === "model";
+	return (SEARCH_PROVIDER_KINDS as Record<string, RouteKind>)[provider] === "model"
+		&& !getRetrievalOnlyPolicy().allowedSearchProviders?.includes(provider);
 }
 
 function environmentEnabled(): boolean {
@@ -56,19 +62,41 @@ function environmentEnabled(): boolean {
 	throw new Error(`Invalid configuration: ${RETRIEVAL_ONLY_ENV} must be 1, true, 0, or false`);
 }
 
-/** Either the environment or the config turns the policy on; neither can turn the other off. */
+/** `{ allowSearchProviders: [...] }` turns the policy on but lets those model search providers answer searches. */
+function configuredAllowedSearchProviders(configured: unknown, path: string): readonly string[] | undefined {
+	if (configured === undefined || typeof configured === "boolean") return undefined;
+	const allowed = isRecord(configured) ? configured.allowSearchProviders : undefined;
+	if (!Array.isArray(allowed) || Object.keys(configured as object).length !== 1) {
+		throw new Error(`retrievalOnly in ${path} must be a boolean or { "allowSearchProviders": [...] }`);
+	}
+	for (const provider of allowed) {
+		if ((SEARCH_PROVIDER_KINDS as Record<string, RouteKind>)[provider] !== "model") {
+			throw new Error(`retrievalOnly.allowSearchProviders in ${path} lists ${JSON.stringify(provider)}, which is not a search provider that uses a model`);
+		}
+	}
+	return allowed;
+}
+
+/**
+ * Either the environment or the config turns the policy on; neither can turn the other off. The
+ * environment's policy has no exceptions, so a config cannot let a model provider through it.
+ */
 function resolveRetrievalOnlyPolicy(config: { retrievalOnly?: unknown }): RetrievalOnlyPolicy {
 	const path = getWebSearchConfigPath();
 	const fromEnvironment = environmentEnabled();
 	const configured = config.retrievalOnly;
-	if (configured !== undefined && typeof configured !== "boolean") {
-		throw new Error(`retrievalOnly in ${path} must be a boolean`);
-	}
+	const allowedSearchProviders = configuredAllowedSearchProviders(configured, path);
 	const sources = [
 		...(fromEnvironment ? [`${RETRIEVAL_ONLY_ENV}=1`] : []),
 		...(configured === true ? [`retrievalOnly: true in ${path}`] : []),
+		...(allowedSearchProviders ? [`retrievalOnly in ${path}`] : []),
 	];
-	return sources.length > 0 ? { enabled: true, source: sources.join(" and ") } : { enabled: false };
+	if (sources.length === 0) return { enabled: false };
+	return {
+		enabled: true,
+		source: sources.join(" and "),
+		...(allowedSearchProviders && !fromEnvironment ? { allowedSearchProviders } : {}),
+	};
 }
 
 let cachedPolicy: RetrievalOnlyPolicy | undefined;
