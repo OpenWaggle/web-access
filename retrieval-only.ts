@@ -1,4 +1,4 @@
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, process, readFileSync } from "./host.ts";
 import type { BuiltinSearchProvider } from "./gemini-search.ts";
 import type { FetchProvider } from "./extract.ts";
 import type { PDFProvider } from "./pdf-extract.ts";

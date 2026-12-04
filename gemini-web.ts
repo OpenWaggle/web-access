@@ -1,4 +1,4 @@
-import { readFileSync } from "node:fs";
+import { readFileSync } from "./host.ts";
 import { basename } from "node:path";
 import { detectBrowserProfiles, getLastGoogleCookieDiagnostic, getLastGoogleCookieDiagnosticDetails, type BrowserCookieDiagnosticDetails, type CookieMap, getGoogleCookies } from "./chrome-cookies.ts";
 import { getBrowserCookieSelection, isBrowserCookieAccessAllowed, normalizeChromeProfile, type BrowserCookieConsent } from "./gemini-web-config.ts";

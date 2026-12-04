@@ -4,7 +4,7 @@
 // host (session persistence, background notifications, Pi model access) is a
 // WebToolCoreHost hook. This module must stay free of runtime imports from
 // index.ts, curator/summary/activation modules, and @earendil-works/* packages.
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "./host.ts";
 import type { Usage } from "@earendil-works/pi-ai/compat";
 import type { ExtensionContext } from "@earendil-works/pi-coding-agent";
 import type { BrowserCookieConsent } from "./gemini-web-config.ts";

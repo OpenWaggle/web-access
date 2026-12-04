@@ -1,4 +1,4 @@
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, integrationName, process, readFileSync } from "./host.ts";
 import { activityMonitor } from "./activity.ts";
 import type { ExtractedContent, ExtractOptions } from "./extract.ts";
 import type { SearchOptions, SearchResponse } from "./perplexity.ts";
@@ -97,7 +97,7 @@ function exaApiHeaders(apiKey: string): Record<string, string> {
 	return {
 		"x-api-key": apiKey,
 		"Content-Type": "application/json",
-		"x-exa-integration": "pi-web-access",
+		"x-exa-integration": integrationName(),
 	};
 }
 
@@ -251,7 +251,7 @@ export async function callExaMcp(
 		headers: {
 			"Content-Type": "application/json",
 			"Accept": "application/json, text/event-stream",
-			"x-exa-source": "pi-web-access",
+			"x-exa-source": integrationName(),
 		},
 		body: JSON.stringify({
 			jsonrpc: "2.0",

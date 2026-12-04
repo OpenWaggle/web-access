@@ -1,4 +1,4 @@
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, process, readFileSync } from "./host.ts";
 import { setTimeout as sleep } from "node:timers/promises";
 import { fetchRemoteUrl, loadSsrfConfig, type Lookup } from "./ssrf-protection.ts";
 import { getWebSearchConfigPath, isLoopbackHostname } from "./utils.ts";

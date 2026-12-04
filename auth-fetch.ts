@@ -1,4 +1,4 @@
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "./host.ts";
 import { parseBrowserCookiePreset, type BrowserCookiePreset } from "./gemini-web-config.ts";
 import { getWebSearchConfigPath } from "./utils.ts";
 

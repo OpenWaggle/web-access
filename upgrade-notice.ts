@@ -3,6 +3,7 @@ import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { getAgentDir } from "@earendil-works/pi-coding-agent";
+import { isHosted } from "./host.ts";
 import packageJson from "./package.json" with { type: "json" };
 
 // major.minor.patch as one comparable number; undefined for anything else.
@@ -17,7 +18,7 @@ export async function showUpgradeNotice(
 	changelogPath = fileURLToPath(new URL(/\/dist\/[^/]+$/.test(import.meta.url) ? "../CHANGELOG.md" : "./CHANGELOG.md", import.meta.url)),
 	version = packageJson.version,
 ): Promise<void> {
-	if (!ctx.hasUI) return;
+	if (!ctx.hasUI || isHosted()) return;
 	const statePath = join(stateDir, "last-seen-version.json");
 	const lastSeen = await readFile(statePath, "utf-8").then((raw) => JSON.parse(raw).version).catch(() => undefined);
 	const previous = versionNumber(lastSeen);

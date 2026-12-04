@@ -1,4 +1,4 @@
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "./host.ts";
 import type { ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { awaitWithAbort } from "./abortable.ts";
 import { activityMonitor } from "./activity.ts";

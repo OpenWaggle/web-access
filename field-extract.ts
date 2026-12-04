@@ -2,6 +2,7 @@
 import type { JsonValue } from "@earendil-works/pi-ai";
 import type { ModelRegistry } from "@earendil-works/pi-coding-agent";
 import { redactCredential } from "./credential-source.ts";
+import { process } from "./host.ts";
 import { fetchWithCredentialRedirects, isRecord } from "./utils.ts";
 
 const MAX_FIELDS = 16;

@@ -34,7 +34,7 @@ import { randomUUID } from "node:crypto";
 import { execFileSync, spawn } from "node:child_process";
 import { createRequire } from "node:module";
 import { platform } from "node:os";
-import { existsSync, readFileSync, writeFileSync, mkdirSync } from "node:fs";
+import { existsSync, installWebAccessHost, isHosted, readFileSync, writeFileSync, mkdirSync, type WebAccessHost } from "./host.ts";
 import { join } from "node:path";
 import { isPerplexityAvailable } from "./perplexity.ts";
 import { isExaAvailable } from "./exa.ts";
@@ -741,7 +741,7 @@ function refreshUi(ctx: ExtensionContext): void {
 	}
 }
 
-export default function (pi: ExtensionAPI) {
+export default function webAccess(pi: ExtensionAPI) {
 	const initConfig = loadConfigForExtensionInit();
 	// Fixes the process-wide policy, so definitions and every later check agree. Outside
 	// loadConfigForExtensionInit, which logs config errors instead of throwing: a bad policy value
@@ -2644,7 +2644,7 @@ export default function (pi: ExtensionAPI) {
 	function browserCookieConsent(ctx: ExtensionContext | undefined): BrowserCookieConsent {
 		return {
 			...(googleAccountCommand ? { command: googleAccountCommand } : {}),
-			...(ctx?.hasUI ? { ask: (signal?: AbortSignal) => askForBrowserCookies(ctx, signal) } : {}),
+			...(ctx?.hasUI && !isHosted() ? { ask: (signal?: AbortSignal) => askForBrowserCookies(ctx, signal) } : {}),
 		};
 	}
 
@@ -2839,4 +2839,12 @@ export default function (pi: ExtensionAPI) {
 			}
 		},
 	});
+}
+
+/** The extension with a host's settings in place of web-search.json and the environment (host.ts). */
+export function createWebAccessExtension(host: WebAccessHost): (pi: ExtensionAPI) => void {
+	return (pi) => {
+		installWebAccessHost(host);
+		webAccess(pi);
+	};
 }

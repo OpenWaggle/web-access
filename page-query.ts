@@ -1,6 +1,6 @@
 import type { complete, Api, Message, Model, Usage } from "@earendil-works/pi-ai/compat";
 import type { ExtensionContext } from "@earendil-works/pi-coding-agent";
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "./host.ts";
 import { findModelWithProviderRouting, isModelInScope } from "./summary-model-scope.ts";
 import { resolveThinkingLevel } from "./summary-review.ts";
 import { getWebSearchConfigPath } from "./utils.ts";
