@@ -19,6 +19,7 @@ import {
 	assertSearchProviderSelectionAllowed,
 	normalizeSearchProviderSelection,
 	parseProviderArgument,
+	providersAtLimit,
 	validateSearchModelOverride,
 	search,
 	type SearchProvider,
@@ -858,6 +859,7 @@ export function createWebToolCore(host: WebToolCoreHost): WebToolCoreInstance {
 				queryProviders: opts.results.map(result => ({
 					query: result.query,
 					providers: result.providers ?? (result.provider ? [result.provider] : []),
+					...(result.limitReached ? { limitReached: result.limitReached } : {}),
 				})),
 				truncated: presentation.truncated,
 				originalChars: presentation.originalChars,
@@ -945,8 +947,9 @@ export function createWebToolCore(host: WebToolCoreHost): WebToolCoreInstance {
 					if (signal?.aborted || isAbortError(err)) throw err;
 					const message = err instanceof Error ? err.message : String(err);
 					const requestedProvider = toCuratorProvider(resolvedProvider);
+					const limitReached = providersAtLimit(err, resolvedProvider);
 					return {
-						result: { query, answer: "", results: [], error: message, provider: requestedProvider } satisfies QueryResultData,
+						result: { query, answer: "", results: [], error: message, provider: requestedProvider, ...(limitReached.length > 0 ? { limitReached } : {}) } satisfies QueryResultData,
 						inlineContent: undefined,
 					};
 				} finally {

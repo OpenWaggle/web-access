@@ -37,6 +37,8 @@ export interface QueryResultData {
 	error: string | null;
 	provider?: string;
 	providers?: string[];
+	/** The providers a failed query found at their limit, in the order they were tried. */
+	limitReached?: string[];
 }
 
 interface FetchCacheRef {

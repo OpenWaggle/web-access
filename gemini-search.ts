@@ -111,6 +111,29 @@ export class SearchProviderError extends Error {
 	}
 }
 
+/** Every provider of a configured route failed or was unavailable; `failures` holds the ones that failed, in order. */
+export class SearchRoutingExhaustedError extends Error {
+	readonly failures: readonly SearchProviderError[];
+
+	constructor(message: string, failures: readonly SearchProviderError[]) {
+		super(message);
+		this.name = "SearchRoutingExhaustedError";
+		this.failures = failures;
+	}
+}
+
+/**
+ * The providers a failed search found at their limit (a quota failure), in the order they were tried:
+ * every one a configured route tried, or the single provider that was requested.
+ */
+export function providersAtLimit(err: unknown, requested: SearchProviderSelection): ResolvedSearchProvider[] {
+	const failures = err instanceof SearchRoutingExhaustedError ? err.failures
+		: err instanceof SearchProviderError ? [err]
+		: typeof requested === "string" && requested !== "auto" && requested !== "all" ? [classifyProviderError(requested, err)]
+		: [];
+	return failures.filter((failure) => failure.kind === "quota").map((failure) => failure.provider);
+}
+
 export interface ProviderSearchResponse extends SearchResponse {
 	provider: ResolvedSearchProvider;
 }
@@ -835,6 +858,7 @@ async function searchWithConfiguredRouting(
 	// Availability checks, Pi auth, and cookie scans ignore the signal, so race each step against it (caller abort or deadline); abandoned work finishes in the background and is ignored.
 	const untilDeadline = <T>(work: Promise<T>): Promise<T> => awaitWithAbort(work, signal);
 	const diagnostics: string[] = [];
+	const failures: SearchProviderError[] = [];
 	let firstWeak: AttributedSearchResponse | undefined;
 	for (const provider of routing.providers) {
 		if (timedOut()) {
@@ -884,11 +908,12 @@ async function searchWithConfiguredRouting(
 			if (!routing.fallbackOn.includes(classified.kind as SearchRoutingConfig["fallbackOn"][number])) {
 				throw classified;
 			}
+			failures.push(classified);
 		}
 	}
 	// Like the built-in auto chain, hand back the first weak response rather than an error.
 	if (firstWeak) return firstWeak;
-	throw new Error(`Configured search routing exhausted:\n  - ${diagnostics.join("\n  - ")}`);
+	throw new SearchRoutingExhaustedError(`Configured search routing exhausted:\n  - ${diagnostics.join("\n  - ")}`, failures);
 }
 
 export async function search(query: string, options: FullSearchOptions = {}): Promise<AttributedSearchResponse> {
