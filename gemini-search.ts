@@ -147,6 +147,8 @@ export interface AttributedSearchResponse extends SearchResponse {
 	provider: ResolvedSearchProvider | "all";
 	providerResponses?: ProviderSearchResponse[];
 	providerErrors?: ProviderSearchFailure[];
+	/** Providers a configured route tried first that were at their limit (quota). */
+	limitReached?: ResolvedSearchProvider[];
 }
 
 const CONFIG_PATH = getWebSearchConfigPath();
@@ -860,6 +862,11 @@ async function searchWithConfiguredRouting(
 	const diagnostics: string[] = [];
 	const failures: SearchProviderError[] = [];
 	let firstWeak: AttributedSearchResponse | undefined;
+	// A response names the providers tried before it that were at their limit.
+	const named = (response: AttributedSearchResponse): AttributedSearchResponse => {
+		const limitReached = failures.filter((failure) => failure.kind === "quota").map((failure) => failure.provider);
+		return limitReached.length > 0 ? { ...response, limitReached } : response;
+	};
 	for (const provider of routing.providers) {
 		if (timedOut()) {
 			diagnostics.push(`routing timeout after ${routing.timeoutMs}ms`);
@@ -895,9 +902,9 @@ async function searchWithConfiguredRouting(
 					activityMonitor.logError(activityMonitor.logStart({ type: "api", query }), line);
 				} else if (judgment.probabilities.off_topic >= OFFTOPIC_JUDGE_MODELS[routing.offTopicModel]) kind = "off-topic";
 			}
-			if (!kind) return response;
+			if (!kind) return named(response);
 			diagnostics.push(`${provider} [${kind}]`);
-			firstWeak ??= response;
+			firstWeak ??= named(response);
 		} catch (err) {
 			if (timedOut()) {
 				diagnostics.push(`${provider}: routing timeout after ${routing.timeoutMs}ms`);

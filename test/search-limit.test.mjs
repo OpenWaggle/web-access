@@ -46,10 +46,11 @@ const routed = (providers) => ({
 	searchRouting: { providers, fallbackOn: ["quota", "transient", "network", "invalid-response", "unsupported"] },
 });
 
-test("a service at its limit hands the search to the next one, which the result names", () => {
+test("a service at its limit hands the search to the next one, and the result names both", () => {
 	const out = searchWith(routed(["exa", "brave"]), { exa: { status: 429, body: "Too Many Requests" }, brave: { status: 200, body: braveResult } });
 
-	assert.deepEqual(out.queryProviders, [{ query: "q", providers: ["brave"] }]);
+	assert.equal(out.successfulQueries, 1);
+	assert.deepEqual(out.queryProviders, [{ query: "q", providers: ["brave"], limitReached: ["exa"] }]);
 });
 
 test("with no service left, the result names each one that reached its limit, whether it said so with a 429 or a flag", () => {

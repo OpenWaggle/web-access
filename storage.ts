@@ -37,7 +37,7 @@ export interface QueryResultData {
 	error: string | null;
 	provider?: string;
 	providers?: string[];
-	/** The providers a failed query found at their limit, in the order they were tried. */
+	/** The providers the query found at their limit, in the order they were tried: on a failed query, every one; on an answered one, those tried before the provider that answered. */
 	limitReached?: string[];
 }
 

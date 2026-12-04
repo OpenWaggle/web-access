@@ -926,7 +926,7 @@ export function createWebToolCore(host: WebToolCoreHost): WebToolCoreInstance {
 				});
 
 				try {
-					const { answer, results, inlineContent, provider, providerResponses } = await search(query, {
+					const { answer, results, inlineContent, provider, providerResponses, limitReached } = await search(query, {
 						provider: resolvedProvider,
 						model,
 						providerFromConfig,
@@ -942,7 +942,7 @@ export function createWebToolCore(host: WebToolCoreHost): WebToolCoreInstance {
 					});
 
 					const providers = providerResponses?.map(response => response.provider) ?? [provider];
-					return { result: { query, answer, results, error: null, provider, providers } satisfies QueryResultData, inlineContent };
+					return { result: { query, answer, results, error: null, provider, providers, ...(limitReached ? { limitReached } : {}) } satisfies QueryResultData, inlineContent };
 				} catch (err) {
 					if (signal?.aborted || isAbortError(err)) throw err;
 					const message = err instanceof Error ? err.message : String(err);
