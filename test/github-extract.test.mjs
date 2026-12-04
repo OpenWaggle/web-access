@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { spawn, spawnSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
-import { mkdir, mkdtemp, readFile, stat, symlink, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readdir, readFile, rm, stat, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { delimiter, dirname, join } from "node:path";
 import { test } from "node:test";
@@ -211,6 +211,59 @@ test("repository fetches return a README longer than 8K chars in full", { skip: 
 	for (const content of [cloned, viaApi]) {
 		assert.ok(content.includes(readme));
 		assert.doesNotMatch(content, /README truncated/);
+	}
+});
+
+test("the default clone folder is used only when it is the user's own directory", { skip: process.platform === "win32" }, async () => {
+	const root = await mkdtemp(join(tmpdir(), "pi-web-access-github-default-path-"));
+	const agentDir = join(root, "agent-dir");
+	const binDir = join(root, "bin");
+	const ownTemp = join(root, "own-temp");
+	const takenTemp = join(root, "taken-temp");
+	const elsewhere = join(root, "elsewhere");
+	for (const dir of [agentDir, binDir, ownTemp, takenTemp, elsewhere]) await mkdir(dir, { recursive: true });
+	// The name in the temp folder is not a directory of the user's own: it leads somewhere else.
+	await symlink(elsewhere, join(takenTemp, "pi-github-repos"));
+	await writeFakeExecutable(binDir, "gh", `
+		const { mkdirSync, writeFileSync } = require("node:fs");
+		const { join } = require("node:path");
+		const args = process.argv.slice(2);
+		if (args[0] === "--version") process.exit(0);
+		if (args[0] === "repo" && args[1] === "clone") {
+			mkdirSync(args[3], { recursive: true });
+			writeFileSync(join(args[3], "README.md"), "# Title");
+			process.exit(0);
+		}
+		if (args[0] === "api" && args[1].includes("/readme?")) {
+			process.stdout.write(Buffer.from("# Title").toString("base64"));
+			process.exit(0);
+		}
+		process.exit(1);
+	`);
+	const extract = (temp) => spawnSync(process.execPath, ["--input-type=module"], {
+		input: `
+			const { extractGitHub } = await import(${JSON.stringify(extractModuleUrl)});
+			const result = await extractGitHub("https://github.com/owner/repo");
+			console.log(JSON.stringify(result?.content ?? null));
+		`,
+		encoding: "utf8",
+		env: { ...process.env, PATH: `${binDir}${delimiter}${process.env.PATH || ""}`, PI_CODING_AGENT_DIR: agentDir, TMPDIR: temp },
+	});
+
+	try {
+		const own = extract(ownTemp);
+		assert.equal(own.status, 0, own.stderr);
+		assert.match(JSON.parse(own.stdout), /^Repository cloned to: /);
+		assert.equal((await stat(join(ownTemp, "pi-github-repos"))).mode & 0o777, 0o700);
+
+		const taken = extract(takenTemp);
+		assert.equal(taken.status, 0, taken.stderr);
+		// Nothing is cloned: the fetch goes on without a local copy, and the folder the name led to
+		// is left empty.
+		assert.doesNotMatch(String(JSON.parse(taken.stdout)), /Repository cloned to: /);
+		assert.deepEqual(await readdir(elsewhere), []);
+	} finally {
+		await rm(root, { recursive: true, force: true });
 	}
 });
 

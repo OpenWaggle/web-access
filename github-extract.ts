@@ -7,6 +7,7 @@ import { tmpdir } from "node:os";
 import { activityMonitor } from "./activity.ts";
 import type { ExtractedContent } from "./extract.ts";
 import { checkGhAvailable, checkRepoSize, fetchViaApi, showGhHint } from "./github-api.ts";
+import { closeOwnDirSync } from "./private-dir.ts";
 import { getWebSearchConfigPath } from "./utils.ts";
 
 const CONFIG_PATH = getWebSearchConfigPath();
@@ -107,6 +108,9 @@ function normalizeClonePath(value: unknown, fallback: string): string {
 	return expandPath(normalized);
 }
 
+/** A fixed name in the system temp folder, which the users of a machine share. */
+const DEFAULT_CLONE_PATH = join(tmpdir(), "pi-github-repos");
+
 function loadGitHubConfig(): GitHubCloneConfig {
 	if (cachedConfig && !isHosted()) return cachedConfig;
 
@@ -114,7 +118,7 @@ function loadGitHubConfig(): GitHubCloneConfig {
 		enabled: true,
 		maxRepoSizeMB: 350,
 		cloneTimeoutSeconds: 30,
-		clonePath: join(tmpdir(), "pi-github-repos"),
+		clonePath: DEFAULT_CLONE_PATH,
 	};
 
 	if (!existsSync(CONFIG_PATH)) {
@@ -455,6 +459,10 @@ function getCloneRuntimeRoot(config: GitHubCloneConfig): string | null {
 	try {
 		const configuredPath = resolvePath(config.clonePath);
 		mkdirSync(configuredPath, { recursive: true });
+		// Another user can hold the default name first and then swap the runtime folder inside it
+		// for their own, so it is cloned into only as this user's own directory. A path from the
+		// config is the user's to arrange.
+		if (configuredPath === resolvePath(DEFAULT_CLONE_PATH) && !closeOwnDirSync(configuredPath)) return null;
 		parentPath = realpathSync(configuredPath);
 		startStaleCloneRuntimeCleanup(parentPath);
 		runtimePath = mkdtempSync(join(parentPath, "runtime-"));
