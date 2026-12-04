@@ -29,8 +29,8 @@ test("packed installs keep typebox as a peer dependency (hosted by pi at runtime
 			stdio: ["ignore", "pipe", "pipe"],
 		});
 
-		const packageRequire = createRequire(join(tempDir, "node_modules", "pi-web-access", "package.json"));
-		const installedManifest = packageRequire("pi-web-access/package.json");
+		const packageRequire = createRequire(join(tempDir, "node_modules", "@openwaggle", "web-access", "package.json"));
+		const installedManifest = packageRequire("@openwaggle/web-access/package.json");
 		assert.equal(installedManifest.peerDependencies?.typebox, "*");
 		assert.equal(installedManifest.dependencies?.typebox, undefined);
 		assert.throws(() => packageRequire.resolve("typebox"), { code: "MODULE_NOT_FOUND" });
