@@ -2848,3 +2848,5 @@ export function createWebAccessExtension(host: WebAccessHost): (pi: ExtensionAPI
 		webAccess(pi);
 	};
 }
+
+createWebAccessExtension satisfies typeof import("./openwaggle.d.ts").createWebAccessExtension;
