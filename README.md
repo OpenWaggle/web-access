@@ -830,6 +830,8 @@ Set `PI_WEB_ACCESS_RETRIEVAL_ONLY=1` in the environment or `"retrievalOnly": tru
 
 `"retrievalOnly": { "allowSearchProviders": ["openai"] }` turns the policy on but lets the listed search providers that use a model (`openai`, `gemini`, `xai`, `mistral`, `tabstack`) answer searches, so a session signed in with ChatGPT can still search through OpenAI while nothing else calls a model. The environment variable allows no exceptions: with it set, the list is ignored.
 
+`"allowRoutes"` in the same object lets other routes call a model too: `"summary"` keeps a configured `"workflow": "auto-summary"` (the workflow parameter stays hidden and explicit workflows are still refused), `"video"` lets YouTube and local video analysis run, and `"pdf"` lets a PDF provider that is a model (`gemini`) read PDFs. Every other model route stays blocked, and the environment variable ignores this list as well.
+
 With it on:
 
 | What | What happens |

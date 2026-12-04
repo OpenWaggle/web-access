@@ -9,7 +9,7 @@ import { clearCloneCache, releaseClonesUnusedSince, touchClones } from "./github
 import { ALL_SEARCH_PROVIDERS, getAllowedSearchProviders, getAvailableCustomSearchProviders, getConfiguredSearchRouting, parseProviderArgument, RESOLVED_SEARCH_PROVIDERS, search, type AttributedSearchResponse, type BuiltinSearchProvider, type ProviderAvailability, type SearchProvider, type SearchProviderSelection, type ResolvedSearchProvider } from "./gemini-search.ts";
 export type { ProviderAvailability } from "./gemini-search.ts";
 import { formatSeconds, getWebSearchConfigDir, resolveCuratorNetworkConfig, runWithProxy } from "./utils.ts";
-import { getRetrievalOnlyPolicy, RETRIEVAL_ONLY_DESCRIPTION_SUFFIX, retrievalOnlyError } from "./retrieval-only.ts";
+import { blocksRoute, getRetrievalOnlyPolicy, RETRIEVAL_ONLY_DESCRIPTION_SUFFIX, retrievalOnlyError } from "./retrieval-only.ts";
 import {
 	deleteHeldResult,
 	generateId,
@@ -987,7 +987,7 @@ export default function webAccess(pi: ExtensionAPI) {
 		modelOverride?: string,
 		feedback?: string,
 	): Promise<{ summary: string; meta: SummaryMeta }> {
-		if (retrievalOnly.enabled) throw retrievalOnlyError("Summary generation", retrievalOnly);
+		if (blocksRoute("summary", retrievalOnly)) throw retrievalOnlyError("Summary generation", retrievalOnly);
 		const selectedResults: QueryResultData[] = [];
 		for (const qi of selectedQueryIndices) {
 			const result = resultsByIndex.get(qi);
@@ -1470,8 +1470,11 @@ export default function webAccess(pi: ExtensionAPI) {
 					? params.queries
 					: (params.query !== undefined ? expandQueryString(params.query) : []);
 				const queryList = normalizeQueryList(rawQueryList);
-				// A saved default only adds a summary on top of the search, so the policy drops it; an explicit request is refused.
-				const configWorkflow = retrievalOnly.enabled ? undefined : loadConfigForExtensionInit().workflow;
+				// A saved default only adds a summary on top of the search, so the policy drops it unless it allows an
+				// automatic summary; an explicit request is refused.
+				const savedWorkflow = loadConfigForExtensionInit().workflow;
+				const configWorkflow = !retrievalOnly.enabled ? savedWorkflow
+					: savedWorkflow === "auto-summary" && !blocksRoute("summary", retrievalOnly) ? savedWorkflow : undefined;
 				// Checked before resolving, which turns summary-review into none when there is no UI.
 				const requestedWorkflow = typeof params.workflow === "string" ? params.workflow.trim().toLowerCase() : "";
 				if (retrievalOnly.enabled && (requestedWorkflow === "summary-review" || requestedWorkflow === "auto-summary")) {

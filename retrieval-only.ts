@@ -14,6 +14,17 @@ export interface RetrievalOnlyPolicy {
 	source?: string;
 	/** Search providers that use a model and that config lets through anyway: `retrievalOnly.allowSearchProviders`. */
 	allowedSearchProviders?: readonly string[];
+	/** Other routes that use a model and that config lets through anyway: `retrievalOnly.allowRoutes`. */
+	allowedRoutes?: readonly RetrievalOnlyRoute[];
+}
+
+/** Routes a config can let through the policy: search summaries, video analysis, and a PDF reader that is a model. */
+export const RETRIEVAL_ONLY_ROUTES = ["summary", "video", "pdf"] as const;
+export type RetrievalOnlyRoute = typeof RETRIEVAL_ONLY_ROUTES[number];
+
+/** Whether the policy keeps `route` out: it is on and `retrievalOnly.allowRoutes` does not name the route. */
+export function blocksRoute(route: RetrievalOnlyRoute, policy = getRetrievalOnlyPolicy()): boolean {
+	return policy.enabled && !policy.allowedRoutes?.includes(route);
 }
 
 type RouteKind = "model" | "retrieval";
@@ -62,19 +73,30 @@ function environmentEnabled(): boolean {
 	throw new Error(`Invalid configuration: ${RETRIEVAL_ONLY_ENV} must be 1, true, 0, or false`);
 }
 
-/** `{ allowSearchProviders: [...] }` turns the policy on but lets those model search providers answer searches. */
-function configuredAllowedSearchProviders(configured: unknown, path: string): readonly string[] | undefined {
+const EXCEPTION_KEYS = ["allowSearchProviders", "allowRoutes"];
+
+/**
+ * `{ allowSearchProviders: [...], allowRoutes: [...] }`, either list or both, turns the policy on but lets
+ * those model search providers answer searches and those routes call a model.
+ */
+function configuredExceptions(configured: unknown, path: string): { allowedSearchProviders: readonly string[]; allowedRoutes: readonly RetrievalOnlyRoute[] } | undefined {
 	if (configured === undefined || typeof configured === "boolean") return undefined;
-	const allowed = isRecord(configured) ? configured.allowSearchProviders : undefined;
-	if (!Array.isArray(allowed) || Object.keys(configured as object).length !== 1) {
-		throw new Error(`retrievalOnly in ${path} must be a boolean or { "allowSearchProviders": [...] }`);
+	const keys = isRecord(configured) ? Object.keys(configured) : [];
+	if (keys.length === 0 || keys.some((key) => !EXCEPTION_KEYS.includes(key) || !Array.isArray((configured as Record<string, unknown>)[key]))) {
+		throw new Error(`retrievalOnly in ${path} must be a boolean or { "allowSearchProviders": [...], "allowRoutes": [...] }`);
 	}
-	for (const provider of allowed) {
-		if ((SEARCH_PROVIDER_KINDS as Record<string, RouteKind>)[provider] !== "model") {
+	const { allowSearchProviders = [], allowRoutes = [] } = configured as { allowSearchProviders?: unknown[]; allowRoutes?: unknown[] };
+	for (const provider of allowSearchProviders) {
+		if ((SEARCH_PROVIDER_KINDS as Record<string, RouteKind>)[provider as string] !== "model") {
 			throw new Error(`retrievalOnly.allowSearchProviders in ${path} lists ${JSON.stringify(provider)}, which is not a search provider that uses a model`);
 		}
 	}
-	return allowed;
+	for (const route of allowRoutes) {
+		if (!RETRIEVAL_ONLY_ROUTES.includes(route as RetrievalOnlyRoute)) {
+			throw new Error(`retrievalOnly.allowRoutes in ${path} lists ${JSON.stringify(route)}; it may list summary, video and pdf`);
+		}
+	}
+	return { allowedSearchProviders: allowSearchProviders as string[], allowedRoutes: allowRoutes as RetrievalOnlyRoute[] };
 }
 
 /**
@@ -85,17 +107,17 @@ function resolveRetrievalOnlyPolicy(config: { retrievalOnly?: unknown }): Retrie
 	const path = getWebSearchConfigPath();
 	const fromEnvironment = environmentEnabled();
 	const configured = config.retrievalOnly;
-	const allowedSearchProviders = configuredAllowedSearchProviders(configured, path);
+	const exceptions = configuredExceptions(configured, path);
 	const sources = [
 		...(fromEnvironment ? [`${RETRIEVAL_ONLY_ENV}=1`] : []),
 		...(configured === true ? [`retrievalOnly: true in ${path}`] : []),
-		...(allowedSearchProviders ? [`retrievalOnly in ${path}`] : []),
+		...(exceptions ? [`retrievalOnly in ${path}`] : []),
 	];
 	if (sources.length === 0) return { enabled: false };
 	return {
 		enabled: true,
 		source: sources.join(" and "),
-		...(allowedSearchProviders && !fromEnvironment ? { allowedSearchProviders } : {}),
+		...(exceptions && !fromEnvironment ? exceptions : {}),
 	};
 }
 

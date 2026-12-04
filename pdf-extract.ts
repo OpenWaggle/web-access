@@ -27,7 +27,7 @@ import {
 } from "./endpoint-pdf-extract.ts";
 import { extractPDFViaGemini } from "./gemini-pdf-extract.ts";
 import { getWebSearchConfigPath } from "./utils.ts";
-import { getRetrievalOnlyPolicy, PDF_PROVIDER_KINDS, retrievalOnlyError } from "./retrieval-only.ts";
+import { blocksRoute, getRetrievalOnlyPolicy, PDF_PROVIDER_KINDS, retrievalOnlyError } from "./retrieval-only.ts";
 
 export interface PDFExtractResult {
 	title: string;
@@ -188,7 +188,7 @@ export async function extractPDFToMarkdown(
 	const urlTitle = extractTitleFromURL(url);
 	const provider = pdfConfig.provider;
 	const retrievalOnly = getRetrievalOnlyPolicy().enabled;
-	if (retrievalOnly && provider !== "auto" && PDF_PROVIDER_KINDS[provider] === "model") {
+	if (blocksRoute("pdf") && provider !== "auto" && PDF_PROVIDER_KINDS[provider] === "model") {
 		throw retrievalOnlyError(`PDF provider "${provider}"`);
 	}
 
