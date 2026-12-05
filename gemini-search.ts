@@ -85,6 +85,11 @@ export interface SearchRoutingConfig {
 	/** With `useCurrentModel`, the `openai` step uses the current model only when it draws on a ChatGPT subscription. */
 	currentModelSubscriptionOnly?: boolean;
 	fallbackOn: Array<typeof VALID_ROUTING_KINDS[number]>;
+	/**
+	 * Providers the route moves on from after any failure, not only the kinds in `fallbackOn`.
+	 * For a provider called without a key: a refusal leaves the user nothing to fix there.
+	 */
+	fallbackOnAnyFailureFrom?: ResolvedSearchProvider[];
 	/** Total budget for one routed search across every candidate, in milliseconds. */
 	timeoutMs?: number;
 	/** Classifier that judges the "off-topic" fallback; required when fallbackOn lists it. */
@@ -265,6 +270,13 @@ function normalizeSearchRouting(value: unknown, customProviders: ReadonlyMap<str
 			fallbackOn.push(kind as SearchRoutingConfig["fallbackOn"][number]);
 		}
 	}
+	const fallbackOnAnyFailureFrom = raw.fallbackOnAnyFailureFrom === undefined
+		? undefined
+		: normalizeResolvedProviderList(raw.fallbackOnAnyFailureFrom, `searchRouting.fallbackOnAnyFailureFrom in ${CONFIG_PATH}`, customProviders);
+	const unrouted = fallbackOnAnyFailureFrom?.filter((provider) => !providers.includes(provider)) ?? [];
+	if (unrouted.length > 0) {
+		throw new Error(`searchRouting.fallbackOnAnyFailureFrom in ${CONFIG_PATH} lists providers that are not in searchRouting.providers: ${unrouted.join(", ")}`);
+	}
 	const timeoutMs = raw.timeoutMs;
 	if (timeoutMs !== undefined && (typeof timeoutMs !== "number" || !Number.isInteger(timeoutMs) || timeoutMs < 1 || timeoutMs > MAX_ROUTING_TIMEOUT_MS)) {
 		throw new Error(`searchRouting.timeoutMs in ${CONFIG_PATH} must be an integer from 1 through ${MAX_ROUTING_TIMEOUT_MS}`);
@@ -281,9 +293,19 @@ function normalizeSearchRouting(value: unknown, customProviders: ReadonlyMap<str
 		...(useCurrentModel !== undefined ? { useCurrentModel: useCurrentModel as boolean } : {}),
 		...(currentModelSubscriptionOnly !== undefined ? { currentModelSubscriptionOnly: currentModelSubscriptionOnly as boolean } : {}),
 		fallbackOn,
+		...(fallbackOnAnyFailureFrom !== undefined ? { fallbackOnAnyFailureFrom } : {}),
 		...(timeoutMs !== undefined ? { timeoutMs } : {}),
 		...(offTopicModel !== undefined ? { offTopicModel: offTopicModel as OffTopicJudgeModel } : {}),
 	};
+}
+
+/**
+ * Whether a route goes on to its next provider after this failure: a kind it falls back on,
+ * or any failure of a provider in `fallbackOnAnyFailureFrom`. A caller's abort never goes on.
+ */
+function routeFallsBackOn(routing: SearchRoutingConfig, provider: ResolvedSearchProvider, failure: SearchProviderError): boolean {
+	if (routing.fallbackOn.includes(failure.kind as SearchRoutingConfig["fallbackOn"][number])) return true;
+	return failure.kind !== "aborted" && routing.fallbackOnAnyFailureFrom?.includes(provider) === true;
 }
 
 /**
@@ -809,7 +831,7 @@ async function searchWithProviders(
 		const failureMessage = `${label} search failed:\n  - ${failures.map(({ provider, error }) => `${providerLabel(provider)}: ${error}`).join("\n  - ")}`;
 		// Routing continues only when every array failure is a kind it would itself fall back on.
 		if (!routing || !settled.every((outcome, index) => outcome.status === "rejected" &&
-			routing.fallbackOn.includes(classifyProviderError(providers[index], outcome.reason).kind as SearchRoutingConfig["fallbackOn"][number]))) {
+			routeFallsBackOn(routing, providers[index], classifyProviderError(providers[index], outcome.reason)))) {
 			throw new Error(failureMessage);
 		}
 		const untried = routing.providers.filter((provider) => !providers.includes(provider));
@@ -935,7 +957,7 @@ async function searchWithConfiguredRouting(
 			}
 			const classified = classifyProviderError(provider, err);
 			diagnostics.push(`${provider} [${classified.kind}]: ${errorMessage(err)}`);
-			if (!routing.fallbackOn.includes(classified.kind as SearchRoutingConfig["fallbackOn"][number])) {
+			if (!routeFallsBackOn(routing, provider, classified)) {
 				throw classified;
 			}
 			failures.push(classified);

@@ -782,6 +782,23 @@ test("currentModelSubscriptionOnly is strictly validated and needs useCurrentMod
 	assert.match(await errorFor({ useCurrentModel: false, currentModelSubscriptionOnly: true }), /needs searchRouting\.useCurrentModel/);
 });
 
+test("fallbackOnAnyFailureFrom is strictly validated and names providers of the route", async () => {
+	const errorFor = async (searchRouting) => {
+		const home = await createConfig({ searchRouting: { providers: ["exa", "tavily"], fallbackOn: ["network"], ...searchRouting } });
+		const child = runChild(`
+			const { search } = await import(${JSON.stringify(searchModuleUrl)});
+			await search("invalid fallback config", { provider: "auto" }).then(() => console.log("{}"), (error) => console.log(JSON.stringify({ error: String(error) })));
+		`, { PI_CODING_AGENT_DIR: home });
+		assert.equal(child.status, 0, child.stderr);
+		return JSON.parse(child.stdout.trim()).error;
+	};
+
+	assert.match(await errorFor({ fallbackOnAnyFailureFrom: "exa" }), /searchRouting\.fallbackOnAnyFailureFrom .*must be a non-empty array/);
+	assert.match(await errorFor({ fallbackOnAnyFailureFrom: [] }), /searchRouting\.fallbackOnAnyFailureFrom .*must be a non-empty array/);
+	assert.match(await errorFor({ fallbackOnAnyFailureFrom: ["nowhere"] }), /searchRouting\.fallbackOnAnyFailureFrom .*invalid provider: nowhere/);
+	assert.match(await errorFor({ fallbackOnAnyFailureFrom: ["brave"] }), /searchRouting\.fallbackOnAnyFailureFrom .*not in searchRouting\.providers: brave/);
+});
+
 test("Curator auto default follows the same current-model Hosted Search eligibility", async () => {
 	const home = await createConfig({
 		searchRouting: { providers: ["openai", "tavily"], useCurrentModel: true, fallbackOn: ["unsupported", "network"] },

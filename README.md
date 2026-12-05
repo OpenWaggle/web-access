@@ -152,6 +152,8 @@ With `useCurrentModel: true`, the automatic `openai` step uses Hosted `web_searc
 
 Add `"currentModelSubscriptionOnly": true` to limit that `openai` step to an active model that draws on a ChatGPT subscription: `openai-codex`, or `openai` signed in through Pi's "Sign in with ChatGPT" OAuth. A GPT model on an OpenAI API key or on Azure then continues to the next route entry, so automatic searches are not billed per call to an OpenAI or Azure account. The option needs `useCurrentModel: true` and is rejected without it. It changes only the routed `openai` step: `provider: "openai"` still searches with any OpenAI login or key.
 
+A route goes on to its next entry only after a failure of a kind `fallbackOn` lists. A refusal, such as HTTP 401, 403 or 404, ends the search with the provider's error, because a wrong key is for the user to fix. Add `"fallbackOnAnyFailureFrom": ["exa", "duckduckgo"]` to go on after any failure of the providers it lists, for example ones the route calls without a key. Each must be in `providers`. A cancelled search never goes on.
+
 For sandboxed or corporate networks where only the proxy can resolve hostnames, set `ssrf.trustEnvProxy` to `true` to skip local DNS preflight for proxied hostnames:
 
 ```json
@@ -608,7 +610,8 @@ Config defaults to `~/.pi/agent/web-search.json` when neither `PI_CODING_AGENT_D
     "providers": ["openai", "brave", "exa"],
     "useCurrentModel": false,
     "currentModelSubscriptionOnly": false,
-    "fallbackOn": ["transient", "quota", "network", "invalid-response"]
+    "fallbackOn": ["transient", "quota", "network", "invalid-response"],
+    "fallbackOnAnyFailureFrom": ["exa"]
   },
   "fetchRouting": {
     "providers": ["http", "firecrawl", "crawl4ai", "jina", "tinyfish", "querit", "kagi", "ollama", "parallel", "brightdata", "gemini"],

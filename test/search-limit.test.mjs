@@ -76,3 +76,38 @@ test("a search that fails for another reason names no limit", () => {
 	assert.equal(failed.queryProviders[0].limitReached, undefined);
 	assert.equal(failed.successfulQueries, 0);
 });
+
+const refusals = [
+	["HTTP 403", { status: 403, body: "Forbidden" }],
+	["HTTP 404", { status: 404, body: "Not Found" }],
+	["an answer with no content", { status: 200, body: { result: { content: [] }, jsonrpc: "2.0", id: 1 } }],
+];
+
+test("a service that refuses a search ends the route, as a wrong key should", () => {
+	for (const [label, exa] of refusals) {
+		const out = searchWith(routed(["exa", "brave"]), { exa, brave: { status: 200, body: braveResult } });
+
+		assert.equal(out.successfulQueries, 0, label);
+		assert.deepEqual(out.queryProviders, [{ query: "q", providers: [] }], label);
+	}
+});
+
+test("fallbackOnAnyFailureFrom moves the route on from any failure of the services it lists, such as one called without a key", () => {
+	const config = routed(["exa", "brave"]);
+	config.searchRouting.fallbackOnAnyFailureFrom = ["exa"];
+	for (const [label, exa] of refusals) {
+		const out = searchWith(config, { exa, brave: { status: 200, body: braveResult } });
+
+		assert.equal(out.successfulQueries, 1, label);
+		assert.deepEqual(out.queryProviders, [{ query: "q", providers: ["brave"] }], label);
+	}
+});
+
+test("fallbackOnAnyFailureFrom leaves the other services of the route as they were", () => {
+	const config = routed(["brave", "exa"]);
+	config.searchRouting.fallbackOnAnyFailureFrom = ["exa"];
+	const out = searchWith(config, { brave: { status: 401, body: "{}" }, exa: { status: 200, body: exaResult } });
+
+	assert.equal(out.successfulQueries, 0);
+	assert.deepEqual(out.queryProviders, [{ query: "q", providers: [] }]);
+});
