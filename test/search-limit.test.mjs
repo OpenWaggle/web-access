@@ -17,11 +17,14 @@ function searchWith(config, replies) {
 	const child = spawnSync(process.execPath, ["--input-type=module"], {
 		input: `
 			const replies = ${JSON.stringify(replies)};
+			const asked = [];
 			globalThis.fetch = async (input) => {
 				const url = String(input instanceof Request ? input.url : input);
 				const service = url.startsWith("https://mcp.exa.ai/") ? "exa" : url.startsWith("https://api.search.brave.com/") ? "brave" : undefined;
 				const reply = replies[service];
 				if (!reply) throw new Error("Unexpected fetch " + url);
+				asked.push(service);
+				if (reply.abort) throw new DOMException("The operation was aborted", "AbortError");
 				const body = typeof reply.body === "string" ? reply.body : (service === "exa" ? "data: " + JSON.stringify(reply.body) + "\\n\\n" : JSON.stringify(reply.body));
 				return new Response(body, { status: reply.status, headers: { "content-type": service === "exa" ? "text/event-stream" : "application/json" } });
 			};
@@ -30,8 +33,9 @@ function searchWith(config, replies) {
 			const pi = { registerTool(tool) { tools.set(tool.name, tool); }, registerCommand() {}, registerShortcut() {}, on() {}, appendEntry() {}, sendMessage() {} };
 			module.createWebAccessExtension({ integrationName: "openwaggle", config: () => (${JSON.stringify(config)}) })(pi);
 			const ctx = { modelRegistry: { getAvailable() { return []; }, find() { return undefined; } }, cwd: "", hasUI: false, ui: { notify() {} } };
-			const result = await tools.get("web_search").execute("call", { query: "q" }, new AbortController().signal, () => {}, ctx);
-			console.log(JSON.stringify({ queryProviders: result.details.queryProviders, successfulQueries: result.details.successfulQueries }));
+			// A cancelled search rejects instead of returning a result.
+			const result = await tools.get("web_search").execute("call", { query: "q" }, new AbortController().signal, () => {}, ctx).catch((error) => ({ thrown: String(error), details: {} }));
+			console.log(JSON.stringify({ queryProviders: result.details.queryProviders, successfulQueries: result.details.successfulQueries, asked, thrown: result.thrown }));
 		`,
 		encoding: "utf8",
 		env: { ...process.env, PI_CODING_AGENT_DIR: home, XDG_CONFIG_HOME: "", HOME: join(home, "home"), USERPROFILE: join(home, "home") },
@@ -110,4 +114,13 @@ test("fallbackOnAnyFailureFrom leaves the other services of the route as they we
 
 	assert.equal(out.successfulQueries, 0);
 	assert.deepEqual(out.queryProviders, [{ query: "q", providers: [] }]);
+});
+
+test("a cancelled search ends the route, even at a service fallbackOnAnyFailureFrom lists", () => {
+	const config = routed(["exa", "brave"]);
+	config.searchRouting.fallbackOnAnyFailureFrom = ["exa"];
+	const out = searchWith(config, { exa: { abort: true }, brave: { status: 200, body: braveResult } });
+
+	assert.deepEqual(out.asked, ["exa"]);
+	assert.match(out.thrown ?? "", /abort/i);
 });
